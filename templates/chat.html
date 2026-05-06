@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket Чат | Приватные сообщения</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #00b4db 0%, #0083b0 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        .chat-container {
+            width: 900px;
+            max-width: 95%;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+            overflow: hidden;
+        }
+        .chat-header {
+            background: linear-gradient(135deg, #0083b0 0%, #006d94 100%);
+            color: white;
+            padding: 15px 20px;
+            text-align: center;
+        }
+        .chat-header h1 {
+            font-size: 24px;
+        }
+        .chat-main {
+            display: flex;
+            height: 550px;
+        }
+        .users-panel {
+            width: 180px;
+            background: #f0f8ff;
+            border-right: 1px solid #cce7f0;
+            display: flex;
+            flex-direction: column;
+        }
+        .users-panel h4 {
+            color: #006d94;
+            padding: 15px;
+            margin: 0;
+            border-bottom: 1px solid #cce7f0;
+        }
+        .users-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+        }
+        .user-item {
+            padding: 10px;
+            margin: 5px 0;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .user-item:hover {
+            background: #cce7f0;
+        }
+        .user-item.selected {
+            background: #00b4db;
+            color: white;
+        }
+        .user-item .user-name {
+            font-size: 14px;
+        }
+        .user-item .private-badge {
+            font-size: 10px;
+            background: #ff9800;
+            color: white;
+            padding: 2px 6px;
+            border-radius: 10px;
+        }
+        .chat-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+        .private-info {
+            padding: 10px 15px;
+            background: #fff3cd;
+            color: #856404;
+            font-size: 13px;
+            border-bottom: 1px solid #ffeeba;
+        }
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 15px;
+            background: white;
+        }
+        .message {
+            margin-bottom: 12px;
+            display: flex;
+            flex-direction: column;
+        }
+        .message.own {
+            align-items: flex-end;
+        }
+        .notification {
+            text-align: center;
+            padding: 5px;
+            margin: 10px 0;
+            background: #e6f4f8;
+            border-radius: 15px;
+            color: #006d94;
+            font-size: 12px;
+        }
+        .private-message {
+            background: #fff8e1;
+            border-left: 3px solid #ff9800;
+        }
+        .message.own .private-message {
+            background: #ffcc80;
+            border-left: 3px solid #e65100;
+        }
+        .message-content {
+            max-width: 70%;
+            padding: 8px 12px;
+            border-radius: 18px;
+            background: #e6f4f8;
+            color: #004d66;
+        }
+        .message.own .message-content {
+            background: linear-gradient(135deg, #00b4db 0%, #0083b0 100%);
+            color: white;
+        }
+        .message-time {
+            font-size: 10px;
+            color: #6699aa;
+            margin-top: 3px;
+        }
+        .chat-input {
+            display: flex;
+            padding: 15px;
+            background: white;
+            border-top: 1px solid #cce7f0;
+        }
+        .chat-input input {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #b3d9e8;
+            border-radius: 25px;
+            outline: none;
+        }
+        .chat-input input:focus {
+            border-color: #00b4db;
+        }
+        .chat-input button {
+            margin-left: 10px;
+            padding: 10px 20px;
+            background: linear-gradient(135deg, #00b4db 0%, #0083b0 100%);
+            color: white;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+        }
+        .name-prompt {
+            padding: 20px;
+            background: #e6f4f8;
+            text-align: center;
+        }
+        .name-prompt input {
+            padding: 10px;
+            margin: 0 10px;
+            border: 1px solid #b3d9e8;
+            border-radius: 5px;
+        }
+        .name-prompt button {
+            padding: 10px 20px;
+            background: #00b4db;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        .status {
+            padding: 5px;
+            text-align: center;
+            background: #d4edda;
+            color: #155724;
+            font-size: 11px;
+        }
+        .clear-private {
+            font-size: 11px;
+            background: none;
+            border: none;
+            color: #006d94;
+            cursor: pointer;
+            margin-left: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="chat-container">
+        <div class="chat-header">
+            <h1>💬 WebSocket Чат</h1>
+        </div>
+        
+        <div id="namePrompt" class="name-prompt">
+            <span>👤 Ваше имя:</span>
+            <input type="text" id="usernameInput" placeholder="Введите имя">
+            <button onclick="setUsername()">Войти в чат</button>
+        </div>
+        
+        <div id="chatArea" style="display: none;">
+            <div id="status" class="status">🟢 Вы в чате</div>
+            <div class="chat-main">
+                <div class="users-panel">
+                    <h4>👥 Онлайн <span id="usersCount">0</span></h4>
+                    <div class="users-list" id="usersList"></div>
+                </div>
+                <div class="chat-area">
+                    <div id="privateInfo" class="private-info" style="display: none;">
+                        💬 Личный разговор с <strong id="privateWith"></strong>
+                        <button class="clear-private" onclick="clearPrivateChat()">✖ Отменить</button>
+                    </div>
+                    <div id="messages" class="chat-messages">
+                        <div style="text-align: center; color: #6699aa;">✨ Добро пожаловать! Напишите сообщение ✨</div>
+                    </div>
+                    <div class="chat-input">
+                        <input type="text" id="messageInput" placeholder="Введите сообщение..." onkeypress="checkEnter(event)">
+                        <button onclick="sendMessage()">📤 Отправить</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <script>
+        var socket = null;
+        var username = null;
+        var selectedUser = null;
+        
+        function setUsername() {
+            var input = document.getElementById('usernameInput');
+            var name = input.value.trim();
+            
+            if (name === '') {
+                alert('Пожалуйста, введите имя!');
+                return;
+            }
+            
+            username = name;
+            
+            document.getElementById('namePrompt').style.display = 'none';
+            document.getElementById('chatArea').style.display = 'flex';
+            
+            socket = io();
+            
+            socket.on('connect', function() {
+                socket.emit('register', {username: username});
+                document.getElementById('status').innerHTML = '🟢 Вы в чате как ' + username;
+            });
+            
+            socket.on('disconnect', function() {
+                document.getElementById('status').innerHTML = '🔴 Отключено';
+            });
+            
+            socket.on('user_list', function(users) {
+                updateUsersList(users);
+            });
+            
+            socket.on('message', function(data) {
+                addMessageToChat(data);
+            });
+        }
+        
+        function updateUsersList(users) {
+            var container = document.getElementById('usersList');
+            var usersList = users.filter(u => u !== username);
+            document.getElementById('usersCount').innerText = usersList.length;
+            
+            container.innerHTML = '';
+            usersList.forEach(function(user) {
+                var div = document.createElement('div');
+                div.className = 'user-item';
+                if (selectedUser === user) {
+                    div.classList.add('selected');
+                }
+                div.innerHTML = `
+                    <span class="user-name">👤 ${escapeHtml(user)}</span>
+                    <span class="private-badge">💬</span>
+                `;
+                div.onclick = (function(u) {
+                    return function() { selectUser(u); };
+                })(user);
+                container.appendChild(div);
+            });
+            
+            if (usersList.length === 0) {
+                container.innerHTML = '<div style="padding: 10px; text-align: center; color: #888;">👻 Никого нет</div>';
+            }
+        }
+        
+        function selectUser(user) {
+            if (selectedUser === user) {
+                selectedUser = null;
+                document.getElementById('privateInfo').style.display = 'none';
+            } else {
+                selectedUser = user;
+                document.getElementById('privateWith').innerHTML = escapeHtml(user);
+                document.getElementById('privateInfo').style.display = 'block';
+            }
+            updateSelectedHighlight();
+        }
+        
+        function clearPrivateChat() {
+            selectedUser = null;
+            document.getElementById('privateInfo').style.display = 'none';
+            updateSelectedHighlight();
+        }
+        
+        function updateSelectedHighlight() {
+            var items = document.querySelectorAll('.user-item');
+            items.forEach(function(item) {
+                var userName = item.querySelector('.user-name').innerText.replace('👤 ', '');
+                if (userName === selectedUser) {
+                    item.classList.add('selected');
+                } else {
+                    item.classList.remove('selected');
+                }
+            });
+        }
+        
+        function sendMessage() {
+            if (!socket) return;
+            
+            var input = document.getElementById('messageInput');
+            var text = input.value.trim();
+            
+            if (text === '') return;
+            
+            var message = {
+                user: username,
+                text: text,
+                to: selectedUser,
+                time: new Date().toLocaleTimeString()
+            };
+            
+            socket.emit('message', message);
+            input.value = '';
+            
+            if (selectedUser) {
+                var privateInfo = document.getElementById('privateInfo');
+                privateInfo.style.backgroundColor = '#e8f5e9';
+                setTimeout(function() {
+                    privateInfo.style.backgroundColor = '#fff3cd';
+                }, 200);
+            }
+        }
+        
+        function addMessageToChat(data) {
+            var messagesDiv = document.getElementById('messages');
+            
+            if (messagesDiv.children.length === 1 && messagesDiv.children[0].innerText.includes('Добро пожаловать')) {
+                messagesDiv.innerHTML = '';
+            }
+            
+            var messageDiv = document.createElement('div');
+            
+            if (data.type === 'notification') {
+                messageDiv.className = 'notification';
+                messageDiv.innerHTML = data.text + ' ' + data.time;
+            } else {
+                var isOwn = (data.user === username);
+                var isPrivate = (data.to && data.to !== 'all');
+                var isForMe = (data.to === username);
+                var isFromMe = (data.user === username && data.to);
+                
+                messageDiv.className = 'message';
+                if (isOwn) {
+                    messageDiv.classList.add('own');
+                }
+                
+                var privateClass = (isPrivate || isForMe) ? 'private-message' : '';
+                var privateText = '';
+                
+                if (isPrivate && !isForMe && !isFromMe) {
+                    privateText = `<small>🔒 Личное ${data.user} → ${data.to}</small><br>`;
+                } else if (isForMe) {
+                    privateText = `<small>🔒 Личное от ${data.user}</small><br>`;
+                } else if (isFromMe && data.to) {
+                    privateText = `<small>🔒 Личное для ${data.to}</small><br>`;
+                }
+                
+                messageDiv.innerHTML = `
+                    <div class="message-content ${privateClass}">
+                        <strong>${escapeHtml(data.user)}</strong><br>
+                        ${privateText}
+                        ${escapeHtml(data.text)}
+                    </div>
+                    <div class="message-time">${data.time}</div>
+                `;
+            }
+            
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+        
+        function escapeHtml(text) {
+            var div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        function checkEnter(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        }
+    </script>
+</body>
+</html>
